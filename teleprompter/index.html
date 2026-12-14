@@ -85,6 +85,47 @@
       #joinCode:focus{outline:2px solid var(--host);outline-offset:1px}
       #syncBtn .dot{display:inline-block;vertical-align:-1px;margin-right:7px}
 
+      /* ---------- load-from-drive panel ---------- */
+      #drive{
+        display:none;background:var(--panel);border-top:1px solid var(--line);
+        flex:none;max-height:52dvh;overflow-y:auto;
+        padding:14px 18px 16px;font-size:14.5px;line-height:1.55;color:#d7dce5;
+      }
+      #drive.open{display:block}
+      #drive b{color:var(--ink)}
+      #drive .note{color:var(--dim)}
+      #drive ol{margin:6px 0 8px;padding-left:22px}
+      #drive li{margin:3px 0}
+      #drive code{color:var(--host);font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+      .driveFields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+      .driveLabel{display:block;font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+      .driveInput{
+        width:100%;font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;
+        background:#0e1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;
+      }
+      .driveInput:focus{outline:2px solid var(--host);outline-offset:1px}
+      #driveStatus{font-weight:600;color:var(--ink)}
+      #driveStatus.err{color:var(--danger)}
+      @media (max-width:700px){ .driveFields{grid-template-columns:1fr} #drive{max-height:44dvh} }
+
+      /* ---------- extraction preview ---------- */
+      #preview{
+        position:fixed;inset:0;z-index:25;background:rgba(4,5,7,.72);
+        display:none;align-items:center;justify-content:center;padding:16px;
+      }
+      #preview.open{display:flex}
+      #previewCard{
+        background:var(--panel);width:min(560px,100%);max-height:88dvh;overflow-y:auto;
+        border:1px solid var(--line);border-radius:var(--radius);padding:18px;
+        font-size:14.5px;line-height:1.55;color:#d7dce5;
+      }
+      #previewCard h2{margin:0 0 8px;font-size:17px;color:var(--ink)}
+      #previewCard ul{margin:6px 0;padding-left:20px}
+      #previewCard .note{color:var(--dim)}
+      #previewCard .warn{color:var(--host);font-weight:600}
+      .previewBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+      .previewBtns .spacer{flex:1}
+
       /* ---------- stage ---------- */
       #stageWrap{position:relative;flex:1 1 auto;min-height:0}
       #stage{position:absolute;inset:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#333c49 transparent}
@@ -204,6 +245,7 @@
         <button id="micBtn" class="primary" type="button">▶ Start listening</button>
         <button id="cohostBtn" class="teal" type="button">Connect cohost audio</button>
         <button id="syncBtn" type="button" title="Share this script and scroll position with your cohost"><span class="dot" id="syncDot"></span><span id="syncBtnLabel">Live sync</span></button>
+        <button id="driveBtn" type="button" title="Pull the spoken script for an episode from Google Drive">Load from Drive</button>
       </div>
       <div class="group">
         <button id="restartBtn" type="button" title="Back to the top (Home)">⟲ Restart</button>
@@ -250,6 +292,33 @@
       </div>
     </section>
 
+    <section id="drive" aria-label="Load script from Google Drive">
+      <b>Load the episode script from Google Drive.</b>
+      <p class="note" style="margin:6px 0 0">Pick the episode doc and only the spoken teleprompter part is pulled in: the numbered sections (<code>1. Cold open…</code>, <code>2. Set the frame…</code>) with their <code>NATHAN:</code> / <code>JONATHAN:</code> lines. Style notes, the fact sheet, pronunciation guide, checklists, tables, and other note sections are left behind; bracketed cues like <code>[Theme music]</code> stay on screen but aren't voice-matched. You'll see a summary before anything loads, and in a live-sync session the loaded script goes to your partner's screen too.</p>
+      <div class="driveFields">
+        <div>
+          <label class="driveLabel" for="clientIdInput">Google OAuth client ID</label>
+          <input id="clientIdInput" class="driveInput" type="text" autocomplete="off" spellcheck="false" placeholder="1234567890-abc….apps.googleusercontent.com">
+        </div>
+        <div>
+          <label class="driveLabel" for="apiKeyInput">Google API key (for the file picker)</label>
+          <input id="apiKeyInput" class="driveInput" type="text" autocomplete="off" spellcheck="false" placeholder="AIza…">
+        </div>
+      </div>
+      <div class="sessionRow" style="margin-top:0">
+        <button id="chooseDocBtn" class="primary" type="button">Choose episode doc from Drive</button>
+        <span id="driveStatus" role="status"></span>
+      </div>
+      <p class="note" style="margin:10px 0 0"><b>One-time setup</b> (in <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" style="color:var(--cohost)">Google Cloud Console</a>, under the account that can see the podcast folder):</p>
+      <ol>
+        <li>Create or pick a project, then enable the <b>Google Picker API</b>, <b>Google Docs API</b>, and <b>Google Drive API</b>.</li>
+        <li>Under <b>APIs &amp; Services → Credentials</b>, create an <b>API key</b> and paste it above.</li>
+        <li>Create an <b>OAuth client ID</b> of type <b>Web application</b>, add <code>https://nsheranian.github.io</code> as an authorized JavaScript origin (plus the origin of wherever else you open this page), and paste the client ID above.</li>
+        <li>If the OAuth consent screen is in <b>Testing</b> mode, add yourself (and Jonathan, if he'll load docs himself) as test users.</li>
+      </ol>
+      <p class="note">Both values are saved only in this browser, and neither is a secret — Jonathan can paste the same pair on his computer, or skip Drive entirely and join your live-sync session to receive the script. No setup yet? Open the episode doc, copy all, paste it into <b>Edit script</b>, and press <b>Extract teleprompter</b> — that applies the same rules and works today.</p>
+    </section>
+
     <footer id="status">
       <div class="chan" id="hostChan">
         <div class="row"><span class="dot" id="hostDot"></span> You · microphone
@@ -269,17 +338,31 @@
     <div id="editor" role="dialog" aria-modal="true" aria-label="Edit script">
       <div id="editorCard">
         <h2>Script</h2>
-        <p class="help">Start a line with a name in capitals and a colon — <code>NATHAN:</code> or <code>JONATHAN:</code> — and it becomes a colored speaker tag that isn't read aloud. Put stage directions in <code>[square brackets]</code>; they're shown muted and skipped. Everything else is matched against both voices. In a shared live-sync session, pressing <b>Use this script</b> sends the new script to your partner too, so you always read the same page. Otherwise the script lives only in this tab, so use <b>Download</b> to keep a copy and <b>Open file</b> to bring one back.</p>
+        <p class="help">Start a line with a name in capitals and a colon — <code>NATHAN:</code> or <code>JONATHAN:</code> — and it becomes a colored speaker tag that isn't read aloud. Put stage directions in <code>[square brackets]</code>; they're shown muted and skipped. Everything else is matched against both voices. Pasting a whole episode doc? Press <b>Extract teleprompter</b> to keep only the numbered spoken sections and drop the notes. In a shared live-sync session, pressing <b>Use this script</b> sends the new script to your partner too, so you always read the same page. Otherwise the script lives only in this tab, so use <b>Download</b> to keep a copy and <b>Open file</b> to bring one back.</p>
         <textarea id="scriptText" spellcheck="true" aria-label="Script text"></textarea>
         <div class="editorBtns">
           <span id="wordCount"></span>
           <div class="spacer"></div>
+          <button id="extractBtn" type="button" title="Keep only the numbered spoken sections from a pasted episode doc">Extract teleprompter</button>
           <button id="sampleBtn" type="button">Restore sample</button>
           <button id="downloadBtn" type="button">Download</button>
           <button id="openBtn" type="button">Open file</button>
           <input id="fileInput" type="file" accept=".txt,.md,text/plain" hidden>
           <button id="cancelEdit" type="button">Cancel</button>
           <button id="applyEdit" class="primary" type="button">Use this script</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="preview" role="dialog" aria-modal="true" aria-label="Extracted script preview">
+      <div id="previewCard">
+        <h2 id="previewTitle">Teleprompter script found</h2>
+        <div id="previewBody"></div>
+        <div class="previewBtns">
+          <button id="previewCancel" type="button">Cancel</button>
+          <div class="spacer"></div>
+          <button id="previewReview" type="button">Review in editor</button>
+          <button id="previewLoad" class="primary" type="button">Load into prompter</button>
         </div>
       </div>
     </div>
@@ -869,7 +952,10 @@
       document.getElementById("setupBtn").addEventListener("click", function(){
         var opening = !setupEl.classList.contains("open");
         setupEl.classList.toggle("open", opening);
-        if(opening) document.getElementById("session").classList.remove("open");
+        if(opening){
+          document.getElementById("session").classList.remove("open");
+          document.getElementById("drive").classList.remove("open");
+        }
         scrollToCurrent(false);
       });
 
@@ -976,7 +1062,10 @@
       syncBtn.addEventListener("click", function(){
         var opening = !sessionEl.classList.contains("open");
         sessionEl.classList.toggle("open", opening);
-        if(opening) setupEl.classList.remove("open");
+        if(opening){
+          setupEl.classList.remove("open");
+          document.getElementById("drive").classList.remove("open");
+        }
         scrollToCurrent(false);
       });
 
@@ -1308,6 +1397,523 @@
       });
       window.addEventListener("beforeunload", function(){
         if(peer) try{ peer.destroy(); }catch(e){}
+      });
+
+      /* ---------------- script extraction ----------------
+         Episode docs mix the spoken script with production notes. The
+         spoken part lives under numbered headings ("1. Cold open and
+         intro (0:00–1:15) · ~130 words"); every non-numbered heading
+         section (style notes, fact sheet, checklist, packaging…) and
+         every table is notes. Inside a numbered section, NAME: lines
+         and unlabeled continuation paragraphs are spoken, apart from a
+         few known production-note openers. Bracketed cues stay visible
+         but un-matched (the parser already skips them), and
+         pronunciation parentheticals become bracketed cues too.
+         Pure functions between the markers; they take normalized
+         blocks {kind: "h1"|"h2"|"h3"|"p"|"table", text} so the Docs
+         API, an HTML export, and pasted plain text all share one path. */
+      /* extraction:start */
+      var NOTE_HEADINGS = {
+        "style pass notes": true, "episode info": true,
+        "pronunciation guide": true, "fact sheet and sources": true,
+        "morning-of-recording checklist": true, "packaging": true,
+        "episode notes": true
+      };
+      var NOTE_PARAGRAPHS = [/^listener role\s*:/i, /^this episode flips\b/i];
+      var NUMBERED_HEADING = /^\d+\.\s+\S/;
+      var SPEAKER_LINE = /^([A-Z][A-Z .'-]{0,28}):\s+\S/;
+      var SPEAKER_ONLY = /^([A-Z][A-Z .'-]{0,28}):\s*$/;
+
+      function cleanHeading(text){
+        return text
+          .replace(/\s*\([^)]*(?:\d+:\d+|words?)[^)]*\)/gi, "")
+          .replace(/\s*·.*$/, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      // "Fideuram (fee-deh-OO-rahm)" -> "Fideuram [fee-deh-OO-rahm]":
+      // a parenthetical with a stressed CAPS syllable is a pronunciation
+      // cue, shown but not voice-matched. Ordinary parentheticals and
+      // plain acronyms like (CEO) are left alone.
+      function convertPronunciations(line){
+        return line.replace(/\(([^()]{2,40})\)/g, function(whole, inner){
+          var t = inner.trim();
+          if(/[.,;:!?]/.test(t)) return whole;
+          if(t.split(/\s+/).length > 4) return whole;
+          if(!/(^|[\s-])[A-Z]{2,}([\s-]|$)/.test(t)) return whole;
+          if(t.indexOf("-") === -1 && t === t.toUpperCase()) return whole;
+          return "[" + t + "]";
+        });
+      }
+
+      function spokenWordsIn(line){
+        var stripped = line
+          .replace(/\[[^\]]*\]/g, " ")
+          .replace(/^([A-Z][A-Z .'-]{0,28}):\s+/, "");
+        return stripped.split(/\s+/).filter(function(w){ return /[A-Za-z0-9]/.test(w); }).length;
+      }
+
+      function extractFromBlocks(blocks, fallbackTitle){
+        var title = "";
+        var sections = [];
+        var current = null;      // section being filled, or null in notes
+        var pendingLabel = null; // "NATHAN:" alone, waiting for its line
+        var droppedParas = 0, noteParas = 0, tables = 0;
+        var fullParts = [];
+
+        blocks.forEach(function(block){
+          var text = (block.text || "").replace(/\s+/g, " ").trim();
+          if(block.kind === "table"){ tables++; return; }
+          if(!text) return;
+          if(block.kind === "h1" || block.kind === "h2" || block.kind === "h3" || block.kind === "p"){
+            fullParts.push(text);
+          }
+          if(block.kind === "h1"){
+            if(!title && !sections.length && !current) title = text;
+            else { current = null; pendingLabel = null; }
+            return;
+          }
+          if(block.kind === "h2"){
+            pendingLabel = null;
+            if(NUMBERED_HEADING.test(text)){
+              current = {heading: cleanHeading(text), lines: []};
+              sections.push(current);
+            } else {
+              current = null; // a notes section: drop until the next heading
+            }
+            return;
+          }
+          if(block.kind === "h3"){
+            if(current) current.lines.push("[" + cleanHeading(text) + "]");
+            else droppedParas++;
+            return;
+          }
+          // paragraph
+          if(!current){ droppedParas++; return; }
+          for(var i = 0; i < NOTE_PARAGRAPHS.length; i++){
+            if(NOTE_PARAGRAPHS[i].test(text)){ noteParas++; droppedParas++; return; }
+          }
+          var only = text.match(SPEAKER_ONLY);
+          if(only && /[A-Z]{2,}/.test(only[1])){
+            pendingLabel = only[1].trim();
+            return;
+          }
+          var line = convertPronunciations(text.replace(/^[•·]\s+/, ""));
+          if(pendingLabel){
+            if(!SPEAKER_LINE.test(line)) line = pendingLabel + ": " + line;
+            pendingLabel = null;
+          }
+          current.lines.push(line);
+        });
+
+        sections = sections.filter(function(s){
+          return s.lines.some(function(l){ return spokenWordsIn(l) > 0; });
+        });
+        var spokenWords = 0;
+        var parts = [];
+        sections.forEach(function(s){
+          s.lines.forEach(function(l){ spokenWords += spokenWordsIn(l); });
+          parts.push("[" + s.heading + "]\n\n" + s.lines.join("\n\n"));
+        });
+        return {
+          title: title || fallbackTitle || "",
+          sections: sections,
+          text: parts.join("\n\n"),
+          spokenWords: spokenWords,
+          droppedParas: droppedParas,
+          noteParas: noteParas,
+          tables: tables,
+          fullText: fullParts.join("\n\n"),
+          hasSections: sections.length > 0
+        };
+      }
+
+      // Pasted plain text has no styles, so classify by shape: known
+      // note headings and timed numbered headings are section breaks,
+      // tabbed lines are table rows, the first line is the title.
+      function blocksFromPlainText(text){
+        var blocks = [];
+        var seenContent = false;
+        text.split(/\r?\n/).forEach(function(raw){
+          var line = raw.trim();
+          if(!line) return;
+          var md = line.match(/^(#{1,6})\s+(.*)$/);
+          if(md){
+            seenContent = true;
+            blocks.push({kind: md[1].length === 1 ? "h1" : "h2", text: md[2].trim()});
+            return;
+          }
+          var key = line.toLowerCase().replace(/:\s*$/, "");
+          if(NOTE_HEADINGS[key]){
+            seenContent = true;
+            blocks.push({kind: "h2", text: line});
+            return;
+          }
+          if(/^\d+\.\s+.*\(\d+:\d+/.test(line) ||
+             (/^\d+\.\s+\S/.test(line) && /(·|~\s*\d+\s*words)/i.test(line))){
+            seenContent = true;
+            blocks.push({kind: "h2", text: line});
+            return;
+          }
+          if(line.indexOf("\t") !== -1){
+            seenContent = true;
+            blocks.push({kind: "table", text: line});
+            return;
+          }
+          if(!seenContent && line.length <= 140 && !SPEAKER_LINE.test(line)){
+            seenContent = true;
+            blocks.push({kind: "h1", text: line});
+            return;
+          }
+          seenContent = true;
+          blocks.push({kind: "p", text: line});
+        });
+        return blocks;
+      }
+      /* extraction:end */
+
+      function blocksFromDocApi(doc){
+        var blocks = [];
+        var content = (doc && doc.body && doc.body.content) || [];
+        content.forEach(function(el){
+          if(el.table){ blocks.push({kind: "table", text: ""}); return; }
+          var para = el.paragraph;
+          if(!para) return;
+          var text = (para.elements || []).map(function(e){
+            return (e.textRun && e.textRun.content) || "";
+          }).join("");
+          var style = (para.paragraphStyle && para.paragraphStyle.namedStyleType) || "NORMAL_TEXT";
+          var kind = style === "HEADING_1" || style === "TITLE" || style === "SUBTITLE" ? "h1"
+            : style === "HEADING_2" ? "h2"
+            : style === "HEADING_3" || style === "HEADING_4" ? "h3" : "p";
+          blocks.push({kind: kind, text: text});
+        });
+        return blocks;
+      }
+
+      // Fallback if the Docs API refuses: Drive's HTML export keeps
+      // heading levels, which is all the extraction needs.
+      function blocksFromHtml(html){
+        var parsed = new DOMParser().parseFromString(html, "text/html");
+        var blocks = [];
+        var nodes = parsed.body.querySelectorAll("h1,h2,h3,p,li,table");
+        Array.prototype.forEach.call(nodes, function(node){
+          var tag = node.tagName.toLowerCase();
+          if(tag === "table"){ blocks.push({kind: "table", text: ""}); return; }
+          if(node.closest && node.closest("table")) return;
+          if(tag === "p" && node.closest && node.closest("li")) return;
+          var kind = tag === "h1" ? "h1" : tag === "h2" ? "h2" : tag === "h3" ? "h3" : "p";
+          blocks.push({kind: kind, text: node.textContent || ""});
+        });
+        return blocks;
+      }
+
+      /* ---------------- extraction preview + load ---------------- */
+      var previewEl = document.getElementById("preview");
+      var previewTitle = document.getElementById("previewTitle");
+      var previewBody = document.getElementById("previewBody");
+      var previewLoadBtn = document.getElementById("previewLoad");
+      var previewReviewBtn = document.getElementById("previewReview");
+      var pendingResult = null, pendingSource = "";
+
+      function loadScriptText(text, sourceLabel){
+        currentScript = text;
+        parseScript(currentScript);
+        stage.scrollTo({top: 0});
+        editor.classList.remove("open");
+        previewEl.classList.remove("open");
+        document.getElementById("drive").classList.remove("open");
+        if(broadcastScript()){
+          broadcastPosition(-1, curChannel, "manual");
+          toast("Loaded " + sourceLabel + " and sent it to your partner. You're both reading the same script, back at the top.", 5500);
+        } else {
+          toast("Loaded " + sourceLabel + ". Press Start listening when you're ready.", 4500);
+        }
+      }
+
+      function previewLine(text, className){
+        var p = document.createElement("p");
+        if(className) p.className = className;
+        p.textContent = text;
+        previewBody.appendChild(p);
+        return p;
+      }
+
+      function showPreview(result, sourceLabel){
+        pendingResult = result;
+        pendingSource = sourceLabel;
+        previewBody.innerHTML = "";
+        if(result.hasSections){
+          previewTitle.textContent = "Teleprompter script found";
+          if(result.title){
+            var t = previewLine(result.title);
+            t.style.fontWeight = "700";
+            t.style.color = "var(--ink)";
+          }
+          previewLine("From " + sourceLabel + ": " + result.sections.length +
+            (result.sections.length === 1 ? " spoken section" : " spoken sections") +
+            ", about " + result.spokenWords + " spoken words (roughly " +
+            Math.max(1, Math.round(result.spokenWords / 140)) + " minutes read aloud).");
+          var ul = document.createElement("ul");
+          result.sections.forEach(function(s){
+            var li = document.createElement("li");
+            li.textContent = s.heading;
+            ul.appendChild(li);
+          });
+          previewBody.appendChild(ul);
+          var dropped = [];
+          if(result.droppedParas) dropped.push(result.droppedParas + " note " +
+            (result.droppedParas === 1 ? "paragraph" : "paragraphs"));
+          if(result.tables) dropped.push(result.tables + (result.tables === 1 ? " table" : " tables"));
+          previewLine(dropped.length
+            ? "Left behind: " + dropped.join(" and ") + ". Bracketed cues and pronunciations stay on screen but aren't voice-matched."
+            : "No note paragraphs or tables were found to leave behind. Bracketed cues and pronunciations stay on screen but aren't voice-matched.",
+            "note");
+          previewLoadBtn.textContent = "Load into prompter";
+          previewLoadBtn.disabled = false;
+          previewReviewBtn.style.display = "";
+        } else {
+          previewTitle.textContent = "No numbered sections found";
+          previewLine("Nothing in " + sourceLabel + " matches the episode format — spoken sections under numbered headings like “1. Cold open and intro (0:00–1:15)”. The notes can't be separated automatically, but you can load the full text and trim it in the editor.", "warn");
+          previewLoadBtn.textContent = "Load full text instead";
+          previewLoadBtn.disabled = !result.fullText;
+          previewReviewBtn.style.display = result.fullText ? "" : "none";
+          if(!result.fullText) previewLine("The document appears to be empty.", "note");
+        }
+        previewEl.classList.add("open");
+        previewLoadBtn.focus();
+      }
+
+      function pendingText(){
+        if(!pendingResult) return "";
+        return pendingResult.hasSections ? pendingResult.text : pendingResult.fullText;
+      }
+
+      previewLoadBtn.addEventListener("click", function(){
+        var text = pendingText();
+        if(text) loadScriptText(text, pendingResult.hasSections
+          ? "the teleprompter script from " + pendingSource
+          : "the full text of " + pendingSource);
+      });
+      previewReviewBtn.addEventListener("click", function(){
+        var text = pendingText();
+        if(!text) return;
+        scriptText.value = text;
+        updateCount();
+        previewEl.classList.remove("open");
+        editor.classList.add("open");
+        scriptText.focus();
+        toast("Extracted script is in the editor. Trim anything you like, then press Use this script.", 5000);
+      });
+      document.getElementById("previewCancel").addEventListener("click", function(){
+        previewEl.classList.remove("open");
+      });
+      previewEl.addEventListener("click", function(e){
+        if(e.target === previewEl) previewEl.classList.remove("open");
+      });
+
+      document.getElementById("extractBtn").addEventListener("click", function(){
+        if(!scriptText.value.trim()){
+          toast("Paste the whole episode doc here first, then press Extract teleprompter.", 5000);
+          scriptText.focus();
+          return;
+        }
+        showPreview(extractFromBlocks(blocksFromPlainText(scriptText.value)), "the pasted doc");
+      });
+
+      /* ---------------- load from Google Drive ----------------
+         GIS token client (drive.file scope: access only to the file
+         the user picks) + Google Picker, then the Docs API for the
+         picked doc's structure. Scripts load lazily on first use, so
+         if Google is unreachable everything else keeps working. The
+         client ID and API key are the user's own, pasted once and
+         kept in this browser; no script passes through any server
+         but Google's and the peer-to-peer sync channel. */
+      var driveEl = document.getElementById("drive");
+      var driveStatus = document.getElementById("driveStatus");
+      var clientIdInput = document.getElementById("clientIdInput");
+      var apiKeyInput = document.getElementById("apiKeyInput");
+      var chooseDocBtn = document.getElementById("chooseDocBtn");
+
+      function storageGet(key){
+        try{ return window.localStorage.getItem(key) || ""; }catch(e){ return ""; }
+      }
+      function storageSet(key, value){
+        try{ window.localStorage.setItem(key, value); }catch(e){ /* private mode: session only */ }
+      }
+      clientIdInput.value = storageGet("teleprompter.googleClientId");
+      apiKeyInput.value = storageGet("teleprompter.googleApiKey");
+      clientIdInput.addEventListener("input", function(){
+        storageSet("teleprompter.googleClientId", clientIdInput.value.trim());
+      });
+      apiKeyInput.addEventListener("input", function(){
+        storageSet("teleprompter.googleApiKey", apiKeyInput.value.trim());
+      });
+
+      function setDriveStatus(msg, isError){
+        driveStatus.textContent = msg;
+        driveStatus.classList.toggle("err", !!isError);
+      }
+      setDriveStatus(clientIdInput.value && apiKeyInput.value
+        ? "Ready when you are."
+        : "Add your client ID and API key to enable Drive loading — or use Extract teleprompter in Edit script meanwhile.");
+
+      document.getElementById("driveBtn").addEventListener("click", function(){
+        var opening = !driveEl.classList.contains("open");
+        driveEl.classList.toggle("open", opening);
+        if(opening){
+          setupEl.classList.remove("open");
+          sessionEl.classList.remove("open");
+        }
+        scrollToCurrent(false);
+      });
+
+      var googleReadyPromise = null;
+      function loadScriptOnce(src){
+        return new Promise(function(resolve, reject){
+          var s = document.createElement("script");
+          var timer = setTimeout(function(){ reject(new Error("Timed out loading " + src)); }, 20000);
+          s.src = src;
+          s.async = true;
+          s.onload = function(){ clearTimeout(timer); resolve(); };
+          s.onerror = function(){ clearTimeout(timer); reject(new Error("Couldn't load " + src)); };
+          document.head.appendChild(s);
+        });
+      }
+      function ensureGoogle(){
+        if(googleReadyPromise) return googleReadyPromise;
+        googleReadyPromise = Promise.all([
+          loadScriptOnce("https://accounts.google.com/gsi/client"),
+          loadScriptOnce("https://apis.google.com/js/api.js")
+        ]).then(function(){
+          return new Promise(function(resolve, reject){
+            if(!window.gapi || !window.google || !google.accounts || !google.accounts.oauth2){
+              reject(new Error("Google sign-in didn't initialize."));
+              return;
+            }
+            gapi.load("picker", {
+              callback: function(){
+                if(window.google && google.picker) resolve();
+                else reject(new Error("The Google file picker didn't initialize."));
+              },
+              onerror: function(){ reject(new Error("The Google file picker failed to load.")); },
+              timeout: 20000,
+              ontimeout: function(){ reject(new Error("The Google file picker timed out loading.")); }
+            });
+          });
+        }).catch(function(err){
+          googleReadyPromise = null; // let a later click retry
+          throw err;
+        });
+        return googleReadyPromise;
+      }
+
+      function requestDriveToken(clientId){
+        return new Promise(function(resolve, reject){
+          var client;
+          try{
+            client = google.accounts.oauth2.initTokenClient({
+              client_id: clientId,
+              scope: "https://www.googleapis.com/auth/drive.file",
+              callback: function(resp){
+                if(resp && resp.access_token) resolve(resp.access_token);
+                else reject(new Error("Sign-in didn't return access" +
+                  (resp && resp.error ? " (" + resp.error + ")" : "") + "."));
+              },
+              error_callback: function(err){
+                var type = (err && err.type) || "";
+                if(type === "popup_closed") reject(new Error("Sign-in was cancelled, so nothing was loaded."));
+                else if(type === "popup_failed_to_open") reject(new Error("The sign-in popup was blocked. Allow popups for this page and try again."));
+                else reject(new Error("Google sign-in failed" + (type ? " (" + type + ")" : "") + ". Check the client ID and that this page's origin is authorized for it."));
+              }
+            });
+          }catch(e){
+            reject(new Error("Google sign-in couldn't start. Check the client ID and that this page's origin is authorized for it."));
+            return;
+          }
+          client.requestAccessToken({prompt: ""});
+        });
+      }
+
+      function fetchEpisodeDoc(file, token){
+        var headers = {Authorization: "Bearer " + token};
+        var docsUrl = "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(file.id);
+        return fetch(docsUrl, {headers: headers}).then(function(resp){
+          if(resp.ok) return resp.json().then(function(doc){
+            return {blocks: blocksFromDocApi(doc), title: doc.title || file.name || ""};
+          });
+          var docsStatus = resp.status;
+          var exportUrl = "https://www.googleapis.com/drive/v3/files/" +
+            encodeURIComponent(file.id) + "/export?mimeType=text%2Fhtml";
+          return fetch(exportUrl, {headers: headers}).then(function(exportResp){
+            if(exportResp.ok) return exportResp.text().then(function(html){
+              return {blocks: blocksFromHtml(html), title: file.name || ""};
+            });
+            throw new Error("Google wouldn't hand over the doc (Docs API " + docsStatus +
+              ", Drive export " + exportResp.status + "). Make sure you signed in with an account that can open it, the Docs, Drive, and Picker APIs are enabled in your Cloud project, and — if the consent screen is in Testing mode — that you're listed as a test user.");
+          });
+        });
+      }
+
+      function openPicker(token, clientId, apiKey){
+        var view = new google.picker.DocsView(google.picker.ViewId.DOCS);
+        view.setMimeTypes("application/vnd.google-apps.document");
+        view.setIncludeFolders(true);
+        var builder = new google.picker.PickerBuilder()
+          .addView(view)
+          .setOAuthToken(token)
+          .setDeveloperKey(apiKey)
+          .setTitle("Choose the episode script")
+          .setCallback(function(data){
+            var action = data[google.picker.Response.ACTION];
+            if(action === google.picker.Action.PICKED){
+              var file = data[google.picker.Response.DOCUMENTS][0];
+              setDriveStatus("Fetching “" + (file.name || "the doc") + "” from Drive…");
+              fetchEpisodeDoc(file, token).then(function(got){
+                var result = extractFromBlocks(got.blocks, got.title);
+                setDriveStatus("Fetched “" + (file.name || got.title || "the doc") + "”. Review the summary, then load it.");
+                chooseDocBtn.disabled = false;
+                showPreview(result, "“" + (file.name || got.title || "the doc") + "”");
+              }).catch(function(err){
+                chooseDocBtn.disabled = false;
+                setDriveStatus(err.message || "Fetching the doc failed. Nothing was loaded.", true);
+              });
+            } else if(action === google.picker.Action.CANCEL){
+              chooseDocBtn.disabled = false;
+              setDriveStatus("Picker cancelled — nothing loaded. Your current script is untouched.");
+            }
+          });
+        var appId = clientId.split("-")[0];
+        if(/^\d+$/.test(appId)) builder.setAppId(appId);
+        builder.build().setVisible(true);
+      }
+
+      chooseDocBtn.addEventListener("click", function(){
+        var clientId = clientIdInput.value.trim();
+        var apiKey = apiKeyInput.value.trim();
+        if(!clientId || !apiKey){
+          setDriveStatus("Paste your Google OAuth client ID and API key above first — the one-time setup steps are right below. Until then, paste the doc into Edit script and use Extract teleprompter.", true);
+          (clientId ? apiKeyInput : clientIdInput).focus();
+          return;
+        }
+        if(!/\.apps\.googleusercontent\.com$/.test(clientId)){
+          setDriveStatus("That client ID doesn't look right — a Web application client ID ends in .apps.googleusercontent.com. Check you pasted the client ID, not the project ID or a secret.", true);
+          clientIdInput.focus();
+          return;
+        }
+        chooseDocBtn.disabled = true;
+        setDriveStatus("Loading Google sign-in…");
+        ensureGoogle().then(function(){
+          setDriveStatus("Sign in with the account that can see the podcast folder…");
+          return requestDriveToken(clientId);
+        }).then(function(token){
+          setDriveStatus("Choose the episode doc…");
+          openPicker(token, clientId, apiKey);
+        }).catch(function(err){
+          chooseDocBtn.disabled = false;
+          setDriveStatus((err && err.message) || "Drive loading failed. Nothing was loaded; your current script is untouched.", true);
+        });
       });
 
       /* ---------------- keyboard ---------------- */
