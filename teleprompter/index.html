@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Teleprompter App</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      :root{
+        --bg:#0b0d10; --panel:#14171c; --panel2:#1a1e25; --line:#262c36;
+        --ink:#f4f1e8; --dim:#9aa3b2; --faint:#5d6675;
+        --host:#f5b921; --cohost:#2dd4bf; --danger:#f87171; --ok:#4ade80;
+        --radius:14px;
+        --script-size:44px;
+      }
+      *{box-sizing:border-box}
+      html,body{height:100%}
+      body{
+        margin:0;background:var(--bg);color:var(--ink);
+        font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+        display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+      }
+      button{
+        font:inherit;font-size:14px;font-weight:600;color:var(--ink);
+        background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+        padding:8px 14px;cursor:pointer;white-space:nowrap;
+      }
+      button:hover{border-color:#3a4353}
+      button:focus-visible{outline:2px solid var(--host);outline-offset:2px}
+      button.primary{background:var(--host);border-color:var(--host);color:#191203}
+      button.teal{background:var(--cohost);border-color:var(--cohost);color:#04211c}
+      button.active{border-color:var(--host);color:var(--host)}
+      button:disabled{opacity:.45;cursor:default}
+
+      /* ---------- bottom control bar (script stays topmost, under the camera) ---------- */
+      header{
+        display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:none;
+        padding:10px 14px;background:var(--panel);border-top:1px solid var(--line);
+      }
+      header .group{display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%}
+      header .spacer{flex:1}
+      .brand{font-weight:800;letter-spacing:.02em;font-size:15px;margin-right:4px}
+      .brand span{color:var(--host)}
+      .brand em{font-style:normal;color:var(--cohost)}
+
+      /* ---------- setup panel ---------- */
+      #setup{
+        display:none;background:var(--panel);border-top:1px solid var(--line);
+        flex:none;max-height:42dvh;overflow-y:auto;
+        padding:14px 18px 16px;font-size:14.5px;line-height:1.55;color:#d7dce5;
+      }
+      #setup.open{display:block}
+      #setup ol{margin:6px 0 8px;padding-left:22px}
+      #setup li{margin:3px 0}
+      #setup .note{color:var(--dim)}
+      #setup b{color:var(--ink)}
+
+      /* ---------- live sync panel ---------- */
+      #session{
+        display:none;background:var(--panel);border-top:1px solid var(--line);
+        flex:none;max-height:42dvh;overflow-y:auto;
+        padding:14px 18px 16px;font-size:14.5px;line-height:1.55;color:#d7dce5;
+      }
+      #session.open{display:block}
+      #session b{color:var(--ink)}
+      #session .note{color:var(--dim)}
+      .sessionRow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+      .sessionRow .or{color:var(--faint);font-size:13px}
+      #syncStatus{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--ink)}
+      #roomCodeDisplay{
+        font-family:ui-monospace,Menlo,Consolas,monospace;font-size:34px;font-weight:800;
+        letter-spacing:.22em;color:var(--host);line-height:1.1;
+      }
+      #joinCode{
+        font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;font-weight:700;
+        letter-spacing:.18em;text-transform:uppercase;width:9.5em;
+        background:#0e1116;color:var(--ink);border:1px solid var(--line);border-radius:10px;
+        padding:8px 12px;
+      }
+      #joinCode:focus{outline:2px solid var(--host);outline-offset:1px}
+      #syncBtn .dot{display:inline-block;vertical-align:-1px;margin-right:7px}
+
+      /* ---------- stage ---------- */
+      #stageWrap{position:relative;flex:1 1 auto;min-height:0}
+      #stage{position:absolute;inset:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#333c49 transparent}
+      #guide{
+        position:absolute;left:0;right:0;top:clamp(52px,12%,80px);height:0;pointer-events:none;z-index:2;
+      }
+      #guide::before{
+        content:"";position:absolute;left:10px;top:-7px;
+        border:7px solid transparent;border-left:10px solid var(--host);opacity:.85;
+      }
+      #script{
+        max-width:920px;margin:0 auto;padding:14px 34px 55vh;
+        font-size:var(--script-size);line-height:1.52;font-weight:560;
+        letter-spacing:.002em;
+      }
+      #script.mirror{transform:scaleX(-1)}
+      .block{margin:0 0 .85em}
+      .tag{
+        display:inline-block;font-size:.34em;font-weight:800;letter-spacing:.14em;
+        text-transform:uppercase;vertical-align:.55em;margin-right:.7em;
+        padding:.28em .7em;border-radius:999px;border:1.5px solid currentColor;
+        opacity:.55;
+      }
+      .block.current .tag{opacity:1}
+      .w{color:var(--ink);border-radius:.14em;padding:0 .03em;cursor:pointer;transition:color .18s,background .18s}
+      .w.spoken{color:#454e5d}
+      .w.now{background:var(--host);color:#191203}
+      .w.now.cohostWord{background:var(--cohost);color:#04211c}
+      .stage-dir{color:var(--faint);font-style:italic;font-size:.72em}
+      .stage-dir.spoken{color:#333a46}
+
+      /* ---------- status bar ---------- */
+      #status{
+        display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);flex:none;
+        border-top:1px solid var(--line);
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+      }
+      .chan{background:var(--panel);padding:9px 14px 11px;min-width:0}
+      .chan .row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .dot{width:10px;height:10px;border-radius:50%;background:#3a4353;flex:none}
+      .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+      .dot.warn{background:var(--host);box-shadow:0 0 8px var(--host)}
+      .dot.err{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+      .chan .state{color:var(--dim);font-weight:600;text-transform:none;letter-spacing:0}
+      .heard{
+        margin-top:4px;font-size:14px;color:#cfd6e1;white-space:nowrap;overflow:hidden;
+        text-overflow:ellipsis;min-height:1.25em;
+      }
+      .heard:empty::before{content:"—";color:var(--faint)}
+      #levelWrap{height:6px;background:#232932;border-radius:3px;margin-top:7px;overflow:hidden}
+      #level{height:100%;width:0%;background:var(--cohost);border-radius:3px;transition:width .08s linear}
+      #modelRow{display:none;margin-top:7px;font-size:12.5px;color:var(--dim)}
+      #modelRow.show{display:block}
+      #modelBarWrap{height:6px;background:#232932;border-radius:3px;overflow:hidden;margin-top:4px}
+      #modelBar{height:100%;width:0%;background:var(--host);transition:width .3s}
+
+      /* ---------- editor drawer ---------- */
+      #editor{
+        position:fixed;inset:0;z-index:20;background:rgba(4,5,7,.72);
+        display:none;align-items:stretch;justify-content:flex-end;
+      }
+      #editor.open{display:flex}
+      #editorCard{
+        background:var(--panel);width:min(640px,100%);display:flex;flex-direction:column;
+        border-left:1px solid var(--line);padding:16px;gap:10px;
+      }
+      #editorCard h2{margin:0;font-size:17px}
+      #editorCard .help{font-size:13.5px;line-height:1.55;color:var(--dim);margin:0}
+      #editorCard .help code{color:var(--host);font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+      #scriptText{
+        flex:1;min-height:180px;resize:none;background:#0e1116;color:var(--ink);
+        border:1px solid var(--line);border-radius:var(--radius);padding:14px;
+        font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;
+      }
+      #scriptText:focus{outline:2px solid var(--host);outline-offset:1px}
+      .editorBtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+      .editorBtns .spacer{flex:1}
+      #wordCount{font-size:13px;color:var(--dim)}
+
+      #toast{
+        position:fixed;left:50%;bottom:calc(172px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+        transform:translateX(-50%) translateY(16px);z-index:30;max-width:min(92vw,560px);
+        background:#20262f;border:1px solid #39434f;color:var(--ink);
+        padding:11px 16px;border-radius:12px;font-size:14.5px;line-height:1.45;
+        opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;text-align:center;
+      }
+      #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+      @media (max-width:700px){
+        :root{--script-size:32px}
+        #script{padding:10px 20px 55vh}
+        .brand{display:none}
+        #status{grid-template-columns:1fr}
+        .chan{padding:7px 12px 8px}
+        .heard{font-size:13px}
+        header{padding:8px 10px}
+        #setup,#session{max-height:34dvh}
+        button{padding:8px 11px;font-size:13.5px}
+      }
+      :fullscreen .brand{display:none}
+      :fullscreen header{padding:6px 12px}
+      @media (prefers-reduced-motion:reduce){
+        .w,#toast,#level,#modelBar{transition:none}
+      }
+    </style>
+  </head>
+  <body>
+
+    <div id="stageWrap">
+      <div id="guide" aria-hidden="true"></div>
+      <div id="stage"><div id="script" aria-label="Script"></div></div>
+    </div>
+
+    <header>
+      <div class="brand">Two-Voice <span>Tele</span><em>prompter</em></div>
+      <div class="group">
+        <button id="micBtn" class="primary" type="button">▶ Start listening</button>
+        <button id="cohostBtn" class="teal" type="button">Connect cohost audio</button>
+        <button id="syncBtn" type="button" title="Share this script and scroll position with your cohost"><span class="dot" id="syncDot"></span><span id="syncBtnLabel">Live sync</span></button>
+      </div>
+      <div class="group">
+        <button id="restartBtn" type="button" title="Back to the top (Home)">⟲ Restart</button>
+        <button id="backBtn" type="button" title="Back one line (←)">‹ Line</button>
+        <button id="fwdBtn" type="button" title="Forward one line (→)">Line ›</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="group">
+        <button id="fontDown" type="button" title="Smaller text">A−</button>
+        <button id="fontUp" type="button" title="Bigger text">A+</button>
+        <button id="mirrorBtn" type="button" title="Flip text for prompter glass">Mirror</button>
+        <button id="fsBtn" type="button" title="Fullscreen">⛶</button>
+        <button id="setupBtn" type="button">Riverside setup</button>
+        <button id="editBtn" type="button">Edit script</button>
+      </div>
+    </header>
+
+    <section id="setup" aria-label="Setup instructions">
+      <b>How to run this with Riverside (Chrome on your computer):</b>
+      <ol>
+        <li>Open <b>Riverside</b> in one Chrome tab and this prompter in another tab of the same Chrome window.</li>
+        <li>Click <b>Connect cohost audio</b> in the bar below the script. In Chrome's picker, choose the <b>Riverside tab</b> and make sure <b>“Share tab audio”</b> is checked, then click Share.</li>
+        <li>Click <b>Start listening</b> and allow microphone access. That channel follows <b>your</b> voice; the shared tab audio follows your <b>cohost</b>.</li>
+        <li>Wear headphones so your cohost's voice doesn't echo back into Riverside through your speakers.</li>
+      </ol>
+      <p class="note">Your voice is tracked almost instantly. Your cohost's lines are transcribed on this computer by a small speech model (downloaded once, about 40&nbsp;MB), so expect a few seconds of lag on their channel — the highlight catches up on its own. Tab-audio capture and voice recognition need desktop Chrome; they won't work inside another app's embedded browser. If either channel fails, tap any word to jump there, or use the Line buttons and arrow keys.</p>
+      <p class="note"><b>Reading together:</b> use <b>Live sync</b> (in the bar below the script) so you and your cohost share one script and both screens move together — either voice, on either computer, advances both.</p>
+    </section>
+
+    <section id="session" aria-label="Live sync session">
+      <div id="syncStatus"><span class="dot" id="syncPanelDot"></span><span id="syncStatusText">Solo mode. Start a shared session, or join your cohost's with their code.</span></div>
+      <p class="note" style="margin:8px 0 0">One of you starts a session and sends the other the code. Your partner opens this same page in <b>desktop Chrome</b>, taps <b>Live sync</b>, and joins with the code. The script and scroll position then stay in sync on both screens: whoever speaks moves both, and edits, taps, line jumps, and restarts carry across too. Then each of you connects your microphone and Riverside tab audio as usual. The script travels directly between your two computers.</p>
+      <div class="sessionRow" id="syncSoloControls">
+        <button id="startSessionBtn" class="primary" type="button">Start shared session</button>
+        <span class="or">or join with a code:</span>
+        <input id="joinCode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="CODE" aria-label="Session code">
+        <button id="joinSessionBtn" class="teal" type="button">Join session</button>
+      </div>
+      <div class="sessionRow" id="syncSessionControls" style="display:none">
+        <span id="roomCodeDisplay" aria-label="Session code"></span>
+        <button id="copyCodeBtn" type="button">Copy code</button>
+        <button id="copyInviteBtn" type="button">Copy invite text</button>
+        <button id="disconnectBtn" type="button">Disconnect</button>
+      </div>
+    </section>
+
+    <footer id="status">
+      <div class="chan" id="hostChan">
+        <div class="row"><span class="dot" id="hostDot"></span> You · microphone
+          <span class="state" id="hostState">not listening</span></div>
+        <div class="heard" id="hostHeard"></div>
+      </div>
+      <div class="chan" id="cohostChan">
+        <div class="row"><span class="dot" id="cohostDot"></span> Cohost · Riverside tab
+          <span class="state" id="cohostState">not connected</span></div>
+        <div class="heard" id="cohostHeard"></div>
+        <div id="levelWrap" aria-hidden="true"><div id="level"></div></div>
+        <div id="modelRow"><span id="modelText">Loading speech model…</span>
+          <div id="modelBarWrap"><div id="modelBar"></div></div></div>
+      </div>
+    </footer>
+
+    <div id="editor" role="dialog" aria-modal="true" aria-label="Edit script">
+      <div id="editorCard">
+        <h2>Script</h2>
+        <p class="help">Start a line with a name in capitals and a colon — <code>NATHAN:</code> or <code>JONATHAN:</code> — and it becomes a colored speaker tag that isn't read aloud. Put stage directions in <code>[square brackets]</code>; they're shown muted and skipped. Everything else is matched against both voices. In a shared live-sync session, pressing <b>Use this script</b> sends the new script to your partner too, so you always read the same page. Otherwise the script lives only in this tab, so use <b>Download</b> to keep a copy and <b>Open file</b> to bring one back.</p>
+        <textarea id="scriptText" spellcheck="true" aria-label="Script text"></textarea>
+        <div class="editorBtns">
+          <span id="wordCount"></span>
+          <div class="spacer"></div>
+          <button id="sampleBtn" type="button">Restore sample</button>
+          <button id="downloadBtn" type="button">Download</button>
+          <button id="openBtn" type="button">Open file</button>
+          <input id="fileInput" type="file" accept=".txt,.md,text/plain" hidden>
+          <button id="cancelEdit" type="button">Cancel</button>
+          <button id="applyEdit" class="primary" type="button">Use this script</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script>
+    (function(){
+      "use strict";
+
+      var SAMPLE = [
+        "NATHAN: Welcome back to the show. I'm Nathan, and as always I'm joined by my cohost, Jonathan. [smile at camera]",
+        "",
+        "JONATHAN: Great to be here. We have a packed episode today, so let's get right into it.",
+        "",
+        "NATHAN: Our topic is leading an organization through change. Not the poster version of change, the real version, where the plan meets actual human beings.",
+        "",
+        "JONATHAN: And we will talk about what founding teams get wrong when they scale past a hundred people. [pause]",
+        "",
+        "NATHAN: Before we dive in, a quick word from our sponsor, and then Jonathan has a story that sets this up perfectly.",
+        "",
+        "JONATHAN: A few years ago I watched a leadership team announce a reorganization on a Monday morning. By Friday, half the company had quietly updated their resumes.",
+        "",
+        "NATHAN: That is exactly the pattern we keep seeing. The announcement is not the change. The change is everything that happens in the ninety days after the announcement.",
+        "",
+        "JONATHAN: So today we are breaking down those ninety days, week by week, and what a people leader should actually do in each one. [look at Nathan]",
+        "",
+        "NATHAN: Let's start at the beginning. Week one is all about listening, and I mean really listening, not touring the office with a slide deck."
+      ].join("\n");
+
+      var SPEAKER_COLORS = ["#f5b921","#2dd4bf","#f472b6","#93c5fd","#a3e635","#fca5a5"];
+
+      var stage = document.getElementById("stage");
+      var scriptEl = document.getElementById("script");
+      var toastEl = document.getElementById("toast");
+      var toastTimer = null;
+
+      function toast(msg, ms){
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, ms || 4200);
+      }
+
+      /* ---------------- script parsing ---------------- */
+      var words = [];        // {norm, el, speaker, block}
+      var blocks = [];       // {el, firstWord, lastWord}
+      var dirEls = [];
+      var cur = -1;          // index of current (last spoken) word
+      var curChannel = "host";
+
+      function normalize(w){
+        return w.toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]/g,"");
+      }
+
+      function parseScript(text){
+        words = []; blocks = []; dirEls = []; cur = -1;
+        scriptEl.innerHTML = "";
+        var speakerOrder = {};
+        var lines = text.split(/\r?\n/);
+        lines.forEach(function(line){
+          var trimmed = line.trim();
+          if(!trimmed) return;
+          var speaker = null, rest = trimmed;
+          var m = trimmed.match(/^([A-Z][A-Z .'-]{0,28}):\s+(.*)$/);
+          if(m && /[A-Z]{2,}/.test(m[1])){
+            speaker = m[1].trim();
+            rest = m[2];
+            if(!(speaker in speakerOrder)){
+              speakerOrder[speaker] = Object.keys(speakerOrder).length;
+            }
+          }
+          var blockEl = document.createElement("p");
+          blockEl.className = "block";
+          var blockIdx = blocks.length;
+          var firstWord = -1, lastWord = -1;
+          if(speaker){
+            var tag = document.createElement("span");
+            tag.className = "tag";
+            tag.textContent = speaker;
+            tag.style.color = SPEAKER_COLORS[speakerOrder[speaker] % SPEAKER_COLORS.length];
+            blockEl.appendChild(tag);
+          }
+          var inBracket = false;
+          rest.split(/\s+/).forEach(function(tok){
+            if(!tok) return;
+            var startsBracket = tok.indexOf("[") !== -1;
+            var endsBracket = tok.indexOf("]") !== -1;
+            var isDir = inBracket || startsBracket;
+            if(startsBracket && !endsBracket) inBracket = true;
+            if(endsBracket) inBracket = false;
+            var span = document.createElement("span");
+            span.textContent = tok;
+            blockEl.appendChild(span);
+            blockEl.appendChild(document.createTextNode(" "));
+            var norm = normalize(tok);
+            if(isDir || !norm){
+              span.className = "stage-dir" + (isDir ? "" : " w");
+              if(!isDir){
+                span.className = "w";
+                span.dataset.idx = words.length;
+                if(firstWord < 0) firstWord = words.length;
+                lastWord = words.length;
+                words.push({norm:"", el:span, speaker:speaker, block:blockIdx, punct:true});
+              } else {
+                span.dataset.after = words.length; // direction sits before this word index
+                dirEls.push(span);
+              }
+            } else {
+              span.className = "w";
+              span.dataset.idx = words.length;
+              if(firstWord < 0) firstWord = words.length;
+              lastWord = words.length;
+              words.push({norm:norm, el:span, speaker:speaker, block:blockIdx});
+            }
+          });
+          blocks.push({el:blockEl, firstWord:firstWord, lastWord:lastWord});
+          scriptEl.appendChild(blockEl);
+        });
+        paintRange(0, words.length - 1);
+        updateBlockHighlight();
+      }
+
+      function paintRange(a, b){
+        for(var i = Math.max(0,a); i <= Math.min(words.length-1,b); i++){
+          var w = words[i];
+          w.el.classList.toggle("spoken", i < cur);
+          w.el.classList.toggle("now", i === cur);
+          w.el.classList.toggle("cohostWord", i === cur && curChannel === "cohost");
+        }
+        // stage directions before/at current position fade too
+        for(var j = 0; j < dirEls.length; j++){
+          var after = parseInt(dirEls[j].dataset.after || "0", 10);
+          dirEls[j].classList.toggle("spoken", after <= cur);
+        }
+      }
+
+      function updateBlockHighlight(){
+        var curBlock = cur >= 0 && words[cur] ? words[cur].block : 0;
+        blocks.forEach(function(b, i){ b.el.classList.toggle("current", i === curBlock); });
+      }
+
+      var scrollPending = false;
+      function scrollToCurrent(smooth){
+        if(cur < 0 || !words[cur]){ stage.scrollTo({top:0, behavior: smooth ? "smooth" : "auto"}); return; }
+        var el = words[cur].el;
+        var anchor = Math.min(80, Math.max(52, stage.clientHeight * 0.12));
+        var target = el.offsetTop - anchor;
+        if(Math.abs(stage.scrollTop - target) < 16) return;
+        if(scrollPending) return;
+        scrollPending = true;
+        requestAnimationFrame(function(){
+          scrollPending = false;
+          var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          stage.scrollTo({top: Math.max(0, target), behavior: (smooth && !reduced) ? "smooth" : "auto"});
+        });
+      }
+
+      // opts: {source: "voice"|"manual", remote: bool}. Manual moves (tap,
+      // line buttons, restart) always sync to a partner; voice moves sync
+      // throttled and only ever pull the partner forward (see sync section).
+      function setCurrent(idx, channel, opts){
+        opts = opts || {};
+        var source = opts.source || "manual";
+        idx = Math.max(-1, Math.min(words.length - 1, idx));
+        var prev = cur;
+        cur = idx;
+        if(channel) curChannel = channel;
+        paintRange(Math.min(prev, cur) - 1, Math.max(prev, cur) + 1);
+        if(prev >= 0 && words[prev]) paintRange(prev, prev);
+        updateBlockHighlight();
+        scrollToCurrent(true);
+        if(source === "manual") voiceGuardUntil = Date.now() + 2500;
+        if(!opts.remote && (source === "manual" || idx !== prev)){
+          broadcastPosition(idx, curChannel, source);
+        }
+      }
+
+      scriptEl.addEventListener("click", function(e){
+        var t = e.target;
+        if(t && t.dataset && t.dataset.idx !== undefined){
+          setCurrent(parseInt(t.dataset.idx, 10), curChannel);
+        }
+      });
+
+      /* ---------------- matcher ---------------- */
+      function spokenNorms(text){
+        return text.split(/\s+/).map(normalize).filter(function(w){ return w.length > 0; });
+      }
+
+      function fuzzyEq(a, b){
+        if(a === b) return true;
+        if(a.length >= 5 && b.length >= 5){
+          if(a.slice(0,4) === b.slice(0,4)) return true; // prefix-ish (recognizer truncation)
+          // edit distance <= 1
+          var la = a.length, lb = b.length;
+          if(Math.abs(la - lb) <= 1){
+            var i = 0, j = 0, edits = 0;
+            while(i < la && j < lb){
+              if(a[i] === b[j]){ i++; j++; }
+              else {
+                edits++; if(edits > 1) return false;
+                if(la > lb) i++; else if(lb > la) j++; else { i++; j++; }
+              }
+            }
+            return edits + (la - i) + (lb - j) <= 1;
+          }
+        }
+        return false;
+      }
+
+      // Find exact sequence seq in script norms within [lo,hi]; return end index nearest ahead of cur.
+      function findSequence(seq, lo, hi){
+        var n = seq.length, best = -1, bestScore = Infinity;
+        lo = Math.max(0, lo); hi = Math.min(words.length - n, hi);
+        for(var s = lo; s <= hi; s++){
+          var ok = true;
+          for(var k = 0; k < n; k++){
+            if(words[s+k].norm !== seq[k]){ ok = false; break; }
+          }
+          if(ok){
+            var end = s + n - 1;
+            var dist = end >= cur ? (end - cur) : (cur - end) * 3 + 50; // prefer ahead
+            if(dist < bestScore){ bestScore = dist; best = end; }
+          }
+        }
+        return best;
+      }
+
+      function matchTranscript(text, channel){
+        var spoken = spokenNorms(text);
+        if(!spoken.length || !words.length) return;
+        var tail = spoken.slice(-14);
+
+        // 1) exact n-gram, window around current position first
+        for(var n = Math.min(7, tail.length); n >= 2; n--){
+          var seq = tail.slice(-n);
+          if(n === 2 && seq[0].length < 5 && seq[1].length < 5) continue;
+          var end = findSequence(seq, cur - 40, cur + 180);
+          if(end >= 0){
+            if(end >= cur - 2 || n >= 4) { setCurrent(end, channel, {source:"voice"}); return; }
+            return; // already passed this phrase; don't jump backwards on weak evidence
+          }
+        }
+        // 2) fuzzy alignment ending near/ahead of current
+        var m = Math.min(5, tail.length);
+        if(m >= 3){
+          var bestEnd = -1, bestHits = 0;
+          var lo = Math.max(m - 1, cur - 5), hi = Math.min(words.length - 1, cur + 90);
+          for(var p = lo; p <= hi; p++){
+            var hits = 0;
+            for(var k = 0; k < m; k++){
+              if(fuzzyEq(words[p - m + 1 + k].norm, tail[tail.length - m + k])) hits++;
+            }
+            if(hits > bestHits || (hits === bestHits && bestEnd >= 0 && p < bestEnd && p >= cur)){
+              bestHits = hits; bestEnd = p;
+            }
+          }
+          if(bestEnd >= cur && bestHits >= Math.ceil(m * 0.6) && bestHits >= 3){
+            setCurrent(bestEnd, channel, {source:"voice"}); return;
+          }
+        }
+        // 3) whole-script exact search for big skips / backtracking (needs a solid phrase)
+        for(var n2 = Math.min(7, tail.length); n2 >= 4; n2--){
+          var seq2 = tail.slice(-n2);
+          var end2 = findSequence(seq2, 0, words.length - n2);
+          if(end2 >= 0){ setCurrent(end2, channel, {source:"voice"}); return; }
+        }
+        // no match: ad-libbing, hold position
+      }
+
+      /* ---------------- channel status UI ---------------- */
+      var hostDot = document.getElementById("hostDot"), hostState = document.getElementById("hostState"),
+          hostHeard = document.getElementById("hostHeard");
+      var cohostDot = document.getElementById("cohostDot"), cohostState = document.getElementById("cohostState"),
+          cohostHeard = document.getElementById("cohostHeard");
+
+      /* ---------------- host microphone (Web Speech API) ---------------- */
+      var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      var recog = null, listening = false, wantListening = false, finalTail = "";
+      var micBtn = document.getElementById("micBtn");
+
+      function setHostUI(mode, label){
+        hostDot.className = "dot" + (mode ? " " + mode : "");
+        hostState.textContent = label;
+        micBtn.textContent = wantListening ? "⏸ Pause listening" : "▶ Start listening";
+        micBtn.classList.toggle("primary", !wantListening);
+      }
+
+      function startRecognition(){
+        if(!SR){
+          setHostUI("err", "voice recognition not available in this browser");
+          toast("This browser has no speech recognition. Open this page in Chrome on your computer to follow your voice. Manual controls still work.", 7000);
+          wantListening = false; setHostUI("err", "not available here — use Chrome");
+          return;
+        }
+        recog = new SR();
+        recog.continuous = true;
+        recog.interimResults = true;
+        recog.lang = "en-US";
+        recog.maxAlternatives = 1;
+        recog.onstart = function(){ listening = true; setHostUI("on", "listening"); };
+        recog.onresult = function(e){
+          var interim = "";
+          for(var i = e.resultIndex; i < e.results.length; i++){
+            var t = e.results[i][0].transcript;
+            if(e.results[i].isFinal){
+              finalTail = (finalTail + " " + t).trim().split(/\s+/).slice(-14).join(" ");
+            } else interim += t;
+          }
+          var heard = (finalTail + " " + interim).trim();
+          if(heard){
+            hostHeard.textContent = "“" + heard.split(/\s+/).slice(-12).join(" ") + "”";
+            matchTranscript(heard, "host");
+          }
+        };
+        recog.onerror = function(e){
+          if(e.error === "not-allowed" || e.error === "service-not-allowed"){
+            wantListening = false;
+            setHostUI("err", "microphone blocked");
+            toast("Microphone access was blocked. Allow the microphone for this site in Chrome's address bar, then press Start listening again.", 7000);
+          } else if(e.error === "audio-capture"){
+            wantListening = false;
+            setHostUI("err", "no microphone found");
+            toast("No microphone was found. Check your mic in Chrome's settings, then try again.", 7000);
+          }
+          // no-speech / network / aborted: onend will restart if still wanted
+        };
+        recog.onend = function(){
+          listening = false;
+          if(wantListening){
+            setTimeout(function(){ if(wantListening){ try{ recog.start(); }catch(err){} } }, 250);
+          } else {
+            setHostUI("", "not listening");
+          }
+        };
+        try{ recog.start(); }catch(err){ /* already started */ }
+      }
+
+      micBtn.addEventListener("click", function(){
+        if(wantListening){
+          wantListening = false;
+          if(recog) try{ recog.stop(); }catch(e){}
+          setHostUI("", "paused");
+        } else {
+          wantListening = true;
+          setHostUI("warn", "starting…");
+          startRecognition();
+        }
+      });
+
+      /* ---------------- cohost tab audio + Whisper ---------------- */
+      var cohostBtn = document.getElementById("cohostBtn");
+      var levelEl = document.getElementById("level");
+      var modelRow = document.getElementById("modelRow");
+      var modelText = document.getElementById("modelText");
+      var modelBar = document.getElementById("modelBar");
+
+      var cohostStream = null, audioCtx = null, analyser = null, processor = null;
+      var pcmChunks = [], pcmSamples = 0, chunkTimer = null, levelRaf = null;
+      var transcriber = null, modelState = "idle"; // idle|loading|ready|failed
+      var inferBusy = false, pendingAudio = null;
+
+      function setCohostUI(mode, label){
+        cohostDot.className = "dot" + (mode ? " " + mode : "");
+        cohostState.textContent = label;
+        cohostBtn.textContent = cohostStream ? "Disconnect cohost" : "Connect cohost audio";
+        cohostBtn.classList.toggle("teal", !cohostStream);
+      }
+
+      function loadModel(){
+        if(modelState === "loading" || modelState === "ready") return;
+        modelState = "loading";
+        modelRow.classList.add("show");
+        modelText.textContent = "Loading speech model for your cohost's voice (one-time download, about 40 MB)…";
+        modelBar.style.width = "2%";
+        var fileProgress = {};
+        import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js")
+          .then(function(mod){
+            mod.env.allowLocalModels = false;
+            mod.env.useBrowserCache = true;
+            return mod.pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
+              quantized: true,
+              progress_callback: function(d){
+                if(d.status === "progress" && d.file){
+                  fileProgress[d.file] = d.progress || 0;
+                  var vals = Object.keys(fileProgress).map(function(k){ return fileProgress[k]; });
+                  var avg = vals.reduce(function(a,b){ return a+b; }, 0) / Math.max(1, vals.length);
+                  modelBar.style.width = Math.max(2, Math.min(100, avg)) + "%";
+                  modelText.textContent = "Loading speech model… " + Math.round(avg) + "%";
+                }
+              }
+            });
+          })
+          .then(function(pipe){
+            transcriber = pipe;
+            modelState = "ready";
+            modelBar.style.width = "100%";
+            modelText.textContent = "Speech model ready. Cohost lines appear here a few seconds after they're spoken.";
+            setTimeout(function(){ modelRow.classList.remove("show"); }, 6000);
+            if(cohostStream) setCohostUI("on", "connected · transcribing");
+          })
+          .catch(function(err){
+            modelState = "failed";
+            modelText.textContent = "The speech model couldn't load (check your connection), so your cohost's voice can't be followed automatically. Your own voice and the manual controls still work.";
+            modelBar.style.width = "0%";
+            if(cohostStream) setCohostUI("warn", "audio connected · transcription unavailable");
+            toast("Cohost transcription unavailable: the speech model failed to load. Everything else still works.", 7000);
+          });
+      }
+
+      var HALLUCINATIONS = /^(thank you|thanks for watching|thank you for watching|you|bye|music|\[music\]|\(music\)|\.+)$/i;
+
+      function transcribe(audio){
+        if(inferBusy){ pendingAudio = audio; return; }
+        if(!transcriber) return;
+        inferBusy = true;
+        transcriber(audio, { chunk_length_s: 30, stride_length_s: 5 })
+          .then(function(out){
+            var text = (out && out.text ? out.text : "").trim();
+            if(text && !HALLUCINATIONS.test(text)){
+              cohostHeard.textContent = "“" + text.split(/\s+/).slice(-14).join(" ") + "”";
+              matchTranscript(text, "cohost");
+            }
+          })
+          .catch(function(){ /* a failed chunk just gets skipped */ })
+          .then(function(){
+            inferBusy = false;
+            if(pendingAudio){ var next = pendingAudio; pendingAudio = null; transcribe(next); }
+          });
+      }
+
+      function takeChunk(){
+        if(!audioCtx) return;
+        var rate = audioCtx.sampleRate;
+        var want = Math.floor(rate * 6);      // up to 6s window
+        var keep = Math.floor(rate * 2);      // 2s overlap for next window
+        if(pcmSamples < rate * 2.5) return;   // wait for enough audio
+        var all = new Float32Array(pcmSamples);
+        var off = 0;
+        pcmChunks.forEach(function(c){ all.set(c, off); off += c.length; });
+        var windowAudio = all.slice(Math.max(0, all.length - want));
+        var tail = all.slice(Math.max(0, all.length - keep));
+        pcmChunks = [tail]; pcmSamples = tail.length;
+
+        // silence gate
+        var sum = 0;
+        for(var i = 0; i < windowAudio.length; i += 4) sum += windowAudio[i] * windowAudio[i];
+        var rms = Math.sqrt(sum / (windowAudio.length / 4));
+        if(rms < 0.0035) return;
+
+        // downsample to 16 kHz mono
+        var ratio = rate / 16000;
+        var outLen = Math.floor(windowAudio.length / ratio);
+        var out = new Float32Array(outLen);
+        for(var j = 0; j < outLen; j++){
+          var pos = j * ratio, idx = Math.floor(pos), frac = pos - idx;
+          var a = windowAudio[idx] || 0, b = windowAudio[idx + 1] || a;
+          out[j] = a + (b - a) * frac;
+        }
+        if(modelState === "ready") transcribe(out);
+      }
+
+      function levelLoop(){
+        if(!analyser) return;
+        var buf = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(buf);
+        var sum = 0;
+        for(var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        var rms = Math.sqrt(sum / buf.length);
+        levelEl.style.width = Math.min(100, Math.round(rms * 320)) + "%";
+        levelRaf = requestAnimationFrame(levelLoop);
+      }
+
+      function disconnectCohost(reason){
+        if(chunkTimer) clearInterval(chunkTimer);
+        if(levelRaf) cancelAnimationFrame(levelRaf);
+        chunkTimer = null; levelRaf = null;
+        if(processor){ try{ processor.disconnect(); }catch(e){} processor = null; }
+        if(analyser){ try{ analyser.disconnect(); }catch(e){} analyser = null; }
+        if(audioCtx){ try{ audioCtx.close(); }catch(e){} audioCtx = null; }
+        if(cohostStream){
+          cohostStream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} });
+          cohostStream = null;
+        }
+        pcmChunks = []; pcmSamples = 0; pendingAudio = null;
+        levelEl.style.width = "0%";
+        setCohostUI("", reason || "not connected");
+      }
+
+      cohostBtn.addEventListener("click", function(){
+        if(cohostStream){ disconnectCohost("not connected"); return; }
+        if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+          setCohostUI("err", "tab capture not available in this browser");
+          toast("This browser can't capture tab audio. Open this page in Chrome on your computer, next to your Riverside tab.", 7000);
+          return;
+        }
+        setCohostUI("warn", "choose the Riverside tab…");
+        toast("In Chrome's picker: choose the Riverside tab and check “Share tab audio”, then Share.", 6000);
+        navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        }).then(function(stream){
+          var audioTracks = stream.getAudioTracks();
+          if(!audioTracks.length){
+            stream.getTracks().forEach(function(t){ t.stop(); });
+            setCohostUI("err", "no tab audio received");
+            toast("No audio came through. Try again and make sure “Share tab audio” is checked, and that you picked the Riverside tab (not a window or screen).", 8000);
+            return;
+          }
+          cohostStream = stream;
+          audioTracks[0].addEventListener("ended", function(){
+            disconnectCohost("sharing stopped");
+            toast("Cohost audio disconnected. Reconnect when you're ready.", 5000);
+          });
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          var source = audioCtx.createMediaStreamSource(stream);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          source.connect(analyser);
+          processor = audioCtx.createScriptProcessor(4096, 1, 1);
+          processor.onaudioprocess = function(e){
+            var data = e.inputBuffer.getChannelData(0);
+            pcmChunks.push(new Float32Array(data));
+            pcmSamples += data.length;
+            // cap buffer at ~12s
+            var cap = audioCtx.sampleRate * 12;
+            while(pcmSamples > cap && pcmChunks.length > 1){
+              pcmSamples -= pcmChunks[0].length;
+              pcmChunks.shift();
+            }
+          };
+          source.connect(processor);
+          processor.connect(audioCtx.destination); // required for processing; outputs silence
+          chunkTimer = setInterval(takeChunk, 3500);
+          levelLoop();
+          setCohostUI(modelState === "ready" ? "on" : "warn",
+            modelState === "ready" ? "connected · transcribing" : "audio connected · loading speech model");
+          loadModel();
+        }).catch(function(err){
+          setCohostUI("", "not connected");
+          if(err && err.name !== "NotAllowedError"){
+            toast("Cohost audio didn't connect (" + (err.name || "error") + "). Try again and pick the Riverside tab with “Share tab audio” checked.", 7000);
+          }
+        });
+      });
+
+      /* ---------------- controls ---------------- */
+      document.getElementById("restartBtn").addEventListener("click", function(){ setCurrent(-1); stage.scrollTo({top:0,behavior:"smooth"}); });
+      function moveLine(dir){
+        if(!blocks.length) return;
+        var curBlock = cur >= 0 && words[cur] ? words[cur].block : -1;
+        var target = curBlock + dir;
+        if(cur < 0 && dir > 0) target = 1; // first forward press lands at line two
+        target = Math.max(0, Math.min(blocks.length - 1, target));
+        var b = blocks[target];
+        if(b.firstWord >= 0) setCurrent(b.firstWord - 1 >= 0 ? b.firstWord - 1 : -1);
+        if(b.firstWord === 0) setCurrent(-1);
+        // land at the start of the line: highlight nothing in it yet
+        scrollToCurrent(true);
+      }
+      document.getElementById("backBtn").addEventListener("click", function(){ moveLine(-1); });
+      document.getElementById("fwdBtn").addEventListener("click", function(){ moveLine(1); });
+
+      var fontSize = window.innerWidth <= 700 ? 32 : 44;
+      function applyFont(){
+        document.documentElement.style.setProperty("--script-size", fontSize + "px");
+        scrollToCurrent(false);
+      }
+      document.getElementById("fontUp").addEventListener("click", function(){ fontSize = Math.min(88, fontSize + 4); applyFont(); });
+      document.getElementById("fontDown").addEventListener("click", function(){ fontSize = Math.max(20, fontSize - 4); applyFont(); });
+
+      var mirrorBtn = document.getElementById("mirrorBtn");
+      mirrorBtn.addEventListener("click", function(){
+        var on = scriptEl.classList.toggle("mirror");
+        mirrorBtn.classList.toggle("active", on);
+        scrollToCurrent(false);
+      });
+
+      document.getElementById("fsBtn").addEventListener("click", function(){
+        if(document.fullscreenElement) document.exitFullscreen();
+        else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      });
+
+      var setupEl = document.getElementById("setup");
+      document.getElementById("setupBtn").addEventListener("click", function(){
+        var opening = !setupEl.classList.contains("open");
+        setupEl.classList.toggle("open", opening);
+        if(opening) document.getElementById("session").classList.remove("open");
+        scrollToCurrent(false);
+      });
+
+      /* ---------------- editor ---------------- */
+      var editor = document.getElementById("editor");
+      var scriptText = document.getElementById("scriptText");
+      var wordCount = document.getElementById("wordCount");
+      var currentScript = SAMPLE;
+
+      function updateCount(){
+        var n = scriptText.value.trim() ? scriptText.value.trim().split(/\s+/).length : 0;
+        wordCount.textContent = n + " words · about " + Math.max(1, Math.round(n / 140)) + " min read aloud";
+      }
+      scriptText.addEventListener("input", updateCount);
+
+      document.getElementById("editBtn").addEventListener("click", function(){
+        scriptText.value = currentScript;
+        updateCount();
+        editor.classList.add("open");
+        scriptText.focus();
+      });
+      document.getElementById("cancelEdit").addEventListener("click", function(){ editor.classList.remove("open"); });
+      editor.addEventListener("click", function(e){ if(e.target === editor) editor.classList.remove("open"); });
+      document.getElementById("applyEdit").addEventListener("click", function(){
+        currentScript = scriptText.value;
+        parseScript(currentScript);
+        editor.classList.remove("open");
+        stage.scrollTo({top:0});
+        if(broadcastScript()){
+          broadcastPosition(-1, curChannel, "manual");
+          toast("Script loaded and sent to your partner. You're both reading the new version, back at the top.", 4500);
+        } else {
+          toast("Script loaded. Press Start listening when you're ready.", 3500);
+        }
+      });
+      document.getElementById("sampleBtn").addEventListener("click", function(){
+        scriptText.value = SAMPLE; updateCount();
+      });
+      document.getElementById("downloadBtn").addEventListener("click", function(){
+        var blob = new Blob([scriptText.value], {type:"text/plain"});
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "teleprompter-script.txt";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+      });
+      var fileInput = document.getElementById("fileInput");
+      document.getElementById("openBtn").addEventListener("click", function(){ fileInput.click(); });
+      fileInput.addEventListener("change", function(){
+        var f = fileInput.files && fileInput.files[0];
+        if(!f) return;
+        f.text().then(function(t){ scriptText.value = t; updateCount(); });
+        fileInput.value = "";
+      });
+
+      /* ---------------- live sync (PeerJS / WebRTC) ----------------
+         One person hosts: their room code becomes a PeerJS peer ID.
+         The partner joins with the code; after signaling through PeerJS's
+         public broker, script + position messages travel directly between
+         the two computers over a WebRTC data channel. No accounts, no
+         server of ours. If anything here fails, solo mode is untouched. */
+      var peer = null, conn = null, syncRole = null, roomCode = "";
+      var syncState = "solo"; // solo|connecting|waiting|connected|error
+      var partnerLastSeen = 0, presenceStale = false;
+      var heartbeatTimer = null, presenceTimer = null, joinTimeout = null;
+      var hostRetries = 0, expectInitialScript = false;
+      var lastPosBroadcastAt = 0, pendingPos = null, pendingPosTimer = null;
+      var voiceGuardUntil = 0; // ignore remote voice briefly after a manual jump
+
+      var sessionEl = document.getElementById("session");
+      var syncBtn = document.getElementById("syncBtn");
+      var syncDot = document.getElementById("syncDot");
+      var syncPanelDot = document.getElementById("syncPanelDot");
+      var syncBtnLabel = document.getElementById("syncBtnLabel");
+      var syncStatusText = document.getElementById("syncStatusText");
+      var syncSoloControls = document.getElementById("syncSoloControls");
+      var syncSessionControls = document.getElementById("syncSessionControls");
+      var roomCodeDisplay = document.getElementById("roomCodeDisplay");
+      var joinCodeInput = document.getElementById("joinCode");
+
+      var CONNECTED_LABEL = "Connected to your partner. Both screens show the same script and move together.";
+
+      function setSyncState(state, label){
+        syncState = state;
+        presenceStale = false;
+        syncStatusText.textContent = label;
+        var dotMode = state === "connected" ? "on"
+          : (state === "waiting" || state === "connecting") ? "warn"
+          : state === "error" ? "err" : "";
+        syncDot.className = "dot" + (dotMode ? " " + dotMode : "");
+        syncPanelDot.className = "dot" + (dotMode ? " " + dotMode : "");
+        syncBtnLabel.textContent =
+          state === "connected" ? "Sync · connected" :
+          state === "waiting" ? "Sync · waiting" :
+          state === "connecting" ? "Sync · connecting…" :
+          state === "error" ? "Sync · error" : "Live sync";
+        syncBtn.classList.toggle("active", state === "connected" || state === "waiting" || state === "connecting");
+        var inSession = state === "connected" || state === "waiting" || state === "connecting";
+        syncSoloControls.style.display = inSession ? "none" : "flex";
+        syncSessionControls.style.display = inSession ? "flex" : "none";
+        roomCodeDisplay.textContent = roomCode;
+      }
+
+      syncBtn.addEventListener("click", function(){
+        var opening = !sessionEl.classList.contains("open");
+        sessionEl.classList.toggle("open", opening);
+        if(opening) setupEl.classList.remove("open");
+        scrollToCurrent(false);
+      });
+
+      function makeRoomCode(){
+        var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no I, L, O, 0, 1
+        var code = "";
+        var buf = new Uint32Array(5);
+        if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+        else for(var i = 0; i < 5; i++) buf[i] = Math.floor(Math.random() * 4294967296);
+        for(var j = 0; j < 5; j++) code += alphabet[buf[j] % alphabet.length];
+        return code;
+      }
+      function sanitizeCode(s){
+        return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+      }
+      function peerIdFor(code){
+        return "twovoice-teleprompter-v1-" + code.toLowerCase();
+      }
+
+      function sendSync(msg){
+        if(conn && conn.open){
+          try{ conn.send(msg); return true; }catch(e){ return false; }
+        }
+        return false;
+      }
+
+      function broadcastScript(){
+        return sendSync({type:"script", text:currentScript, ts:Date.now()});
+      }
+
+      // Voice positions are throttled (trailing edge keeps the latest);
+      // manual moves go immediately so jumps and restarts feel instant.
+      function broadcastPosition(idx, channel, source){
+        if(!conn || !conn.open) return;
+        var msg = {type:"pos", idx:idx, channel:channel, source:source, ts:Date.now()};
+        if(source === "manual"){
+          if(pendingPosTimer) clearTimeout(pendingPosTimer);
+          pendingPosTimer = null; pendingPos = null;
+          lastPosBroadcastAt = Date.now();
+          sendSync(msg);
+          return;
+        }
+        var wait = 200 - (Date.now() - lastPosBroadcastAt);
+        if(wait <= 0){
+          lastPosBroadcastAt = Date.now();
+          sendSync(msg);
+        } else {
+          pendingPos = msg;
+          if(!pendingPosTimer){
+            pendingPosTimer = setTimeout(function(){
+              pendingPosTimer = null;
+              if(pendingPos){ lastPosBroadcastAt = Date.now(); sendSync(pendingPos); pendingPos = null; }
+            }, wait);
+          }
+        }
+      }
+
+      function applyRemoteScript(msg){
+        if(typeof msg.text !== "string") return;
+        var initial = expectInitialScript;
+        expectInitialScript = false;
+        if(msg.text === currentScript) return; // already on the same page
+        currentScript = msg.text;
+        parseScript(currentScript);
+        stage.scrollTo({top:0});
+        if(editor.classList.contains("open")){
+          scriptText.value = currentScript;
+          updateCount();
+        }
+        toast(initial
+          ? "Connected. Your partner's script is loaded, so you're both reading the same page."
+          : "Script updated by your partner. You're both on the new version, back at the top.", 5500);
+      }
+
+      function applyRemotePosition(msg){
+        if(typeof msg.idx !== "number" || !isFinite(msg.idx)) return;
+        if(msg.source === "voice"){
+          // A lagging transcript on the other side must never drag this
+          // screen backward, nor undo a manual jump just made.
+          if(Date.now() < voiceGuardUntil) return;
+          if(msg.idx <= cur) return;
+        }
+        // Flip the channel: their microphone is my cohost, and their
+        // Riverside tab channel is my own voice coming back.
+        var channel = msg.channel === "cohost" ? "host" : "cohost";
+        setCurrent(Math.round(msg.idx), channel, {remote:true, source:msg.source || "manual"});
+      }
+
+      function handleSyncMessage(data){
+        partnerLastSeen = Date.now();
+        if(presenceStale && syncState === "connected"){
+          presenceStale = false;
+          syncStatusText.textContent = CONNECTED_LABEL;
+          syncDot.className = "dot on";
+          syncPanelDot.className = "dot on";
+        }
+        if(!data || typeof data !== "object") return;
+        if(data.type === "script") applyRemoteScript(data);
+        else if(data.type === "pos") applyRemotePosition(data);
+        else if(data.type === "hello" && syncRole === "host"){
+          broadcastScript();
+          broadcastPosition(cur, curChannel, "manual");
+        }
+        // "ping" needs no reply; receiving anything proves presence.
+      }
+
+      function startHeartbeat(){
+        stopHeartbeat();
+        partnerLastSeen = Date.now();
+        heartbeatTimer = setInterval(function(){ sendSync({type:"ping", ts:Date.now()}); }, 3000);
+        presenceTimer = setInterval(function(){
+          if(syncState !== "connected") return;
+          var silentFor = Date.now() - partnerLastSeen;
+          if(silentFor > 9000 && !presenceStale){
+            presenceStale = true;
+            syncStatusText.textContent = "Connected, but no signal from your partner for " +
+              Math.round(silentFor / 1000) + "s. Their screen may be asleep or their connection dropped; sync resumes on its own if they come back.";
+            syncDot.className = "dot warn";
+            syncPanelDot.className = "dot warn";
+          } else if(presenceStale && silentFor > 9000){
+            syncStatusText.textContent = "Connected, but no signal from your partner for " +
+              Math.round(silentFor / 1000) + "s. Their screen may be asleep or their connection dropped; sync resumes on its own if they come back.";
+          }
+        }, 1000);
+      }
+      function stopHeartbeat(){
+        if(heartbeatTimer) clearInterval(heartbeatTimer);
+        if(presenceTimer) clearInterval(presenceTimer);
+        heartbeatTimer = null; presenceTimer = null;
+      }
+
+      function cleanupTransport(){
+        stopHeartbeat();
+        if(joinTimeout) clearTimeout(joinTimeout);
+        joinTimeout = null;
+        if(pendingPosTimer) clearTimeout(pendingPosTimer);
+        pendingPosTimer = null; pendingPos = null;
+        var oldConn = conn, oldPeer = peer;
+        conn = null; peer = null;
+        if(oldConn) try{ oldConn.close(); }catch(e){}
+        if(oldPeer) try{ oldPeer.destroy(); }catch(e){}
+      }
+
+      function failSync(message){
+        var keepCode = syncRole === "guest" ? roomCode : "";
+        cleanupTransport();
+        syncRole = null; roomCode = ""; expectInitialScript = false;
+        if(keepCode) joinCodeInput.value = keepCode;
+        setupEl.classList.remove("open");
+        sessionEl.classList.add("open");
+        setSyncState("error", message);
+        toast(message + " Solo mode still works as before.", 8000);
+      }
+
+      function handleConnClose(c){
+        if(c !== conn) return; // stale connection from an earlier session
+        conn = null;
+        stopHeartbeat();
+        if(syncRole === "host" && peer && !peer.destroyed){
+          setSyncState("waiting", "Your partner disconnected. This session is still open — they can rejoin with code " + roomCode + ".");
+          toast("Partner disconnected. They can rejoin with the same code.", 6000);
+        } else {
+          cleanupTransport();
+          syncRole = null; roomCode = ""; expectInitialScript = false;
+          setSyncState("solo", "Your partner ended the session. You're back in solo mode.");
+          toast("Live sync ended. Solo mode still works as before.", 6000);
+        }
+      }
+
+      function setupConnection(c){
+        conn = c;
+        partnerLastSeen = Date.now();
+        c.on("open", function(){
+          if(c !== conn) return;
+          if(joinTimeout) clearTimeout(joinTimeout);
+          joinTimeout = null;
+          setSyncState("connected", CONNECTED_LABEL);
+          startHeartbeat();
+          if(syncRole === "host"){
+            broadcastScript();
+            broadcastPosition(cur, curChannel, "manual");
+          } else {
+            expectInitialScript = true;
+            sendSync({type:"hello", ts:Date.now()});
+          }
+          toast("Live sync connected. Either voice now moves both screens.", 4500);
+        });
+        c.on("data", function(data){ if(c === conn) handleSyncMessage(data); });
+        c.on("close", function(){ handleConnClose(c); });
+        c.on("error", function(){
+          if(c === conn) toast("The sync connection hit an error. If the screens stop moving together, disconnect and start a fresh session.", 7000);
+        });
+      }
+
+      function handlePeerError(p, err){
+        if(p !== peer) return;
+        var type = err && err.type;
+        if(type === "unavailable-id" && syncRole === "host" && hostRetries < 5){
+          hostRetries++;
+          var old = peer; peer = null;
+          try{ old.destroy(); }catch(e){}
+          roomCode = makeRoomCode();
+          startHostAttempt();
+          return;
+        }
+        if(type === "peer-unavailable" && syncRole === "guest"){
+          failSync("Couldn't find session " + roomCode + ". Check the code, and make sure your partner started the session and still has this page open.");
+          return;
+        }
+        if(syncState === "connected"){
+          // The direct link may survive a broker hiccup; heartbeat
+          // presence will tell us if the partner is really gone.
+          syncStatusText.textContent = "Sync service hiccup — your direct link to your partner may still be fine. If the screens stop moving together, disconnect and start a fresh session.";
+          syncDot.className = "dot warn";
+          syncPanelDot.className = "dot warn";
+          return;
+        }
+        failSync("Couldn't reach the sync service (" + (type || "connection error") + "). Check your internet connection and try again.");
+      }
+
+      function peerUnavailable(){
+        if(typeof Peer === "undefined"){
+          failSync("Live sync couldn't load its connection library. Check your internet connection, reload the page, and try again.");
+          return true;
+        }
+        return false;
+      }
+
+      function startHostAttempt(){
+        setSyncState("waiting", "Starting your shared session…");
+        var p = new Peer(peerIdFor(roomCode), {debug:0});
+        peer = p;
+        p.on("open", function(){
+          if(p !== peer) return;
+          setSyncState("waiting", "Waiting for your partner. Send them the code below — they open this page in desktop Chrome, tap Live sync, and join with it. Your script loads on their screen when they connect.");
+        });
+        p.on("connection", function(c){
+          if(p !== peer) return;
+          if(conn && conn.open){
+            try{ c.close(); }catch(e){}
+            toast("Someone else tried to join with your code, but you're already connected to your partner.", 6000);
+            return;
+          }
+          setupConnection(c);
+        });
+        p.on("disconnected", function(){
+          if(p === peer && !p.destroyed) try{ p.reconnect(); }catch(e){}
+        });
+        p.on("error", function(err){ handlePeerError(p, err); });
+      }
+
+      function startSession(){
+        cleanupTransport();
+        syncRole = "host";
+        hostRetries = 0;
+        expectInitialScript = false;
+        roomCode = makeRoomCode();
+        if(peerUnavailable()) return;
+        startHostAttempt();
+      }
+
+      function joinSession(rawCode){
+        var code = sanitizeCode(rawCode);
+        if(code.length < 4){
+          sessionEl.classList.add("open");
+          toast("Enter the session code your partner sent you, then press Join session.", 5000);
+          joinCodeInput.focus();
+          return;
+        }
+        cleanupTransport();
+        syncRole = "guest";
+        roomCode = code;
+        expectInitialScript = true;
+        if(peerUnavailable()) return;
+        setSyncState("connecting", "Connecting to session " + code + "…");
+        var p = new Peer({debug:0});
+        peer = p;
+        p.on("open", function(){
+          if(p !== peer) return;
+          setupConnection(p.connect(peerIdFor(code), {reliable:true}));
+          joinTimeout = setTimeout(function(){
+            if(syncState === "connecting"){
+              failSync("Session " + code + " didn't answer. Make sure your partner started the session, still has this page open, and that you're both on desktop Chrome.");
+            }
+          }, 15000);
+        });
+        p.on("disconnected", function(){
+          if(p === peer && !p.destroyed) try{ p.reconnect(); }catch(e){}
+        });
+        p.on("error", function(err){ handlePeerError(p, err); });
+      }
+
+      function disconnectSession(){
+        cleanupTransport();
+        syncRole = null; roomCode = ""; expectInitialScript = false;
+        setSyncState("solo", "Solo mode. Start a shared session, or join your cohost's with their code.");
+        toast("Live sync disconnected. Solo mode still works as before.", 4500);
+      }
+
+      function copyText(text, successMsg){
+        function fallback(){
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = false;
+          try{ ok = document.execCommand("copy"); }catch(e){}
+          ta.remove();
+          toast(ok ? successMsg : "Copy didn't work here — the code is " + roomCode + ", read it out or type it across.", 5500);
+        }
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(text).then(function(){ toast(successMsg, 4000); }, fallback);
+        } else fallback();
+      }
+
+      document.getElementById("startSessionBtn").addEventListener("click", startSession);
+      document.getElementById("joinSessionBtn").addEventListener("click", function(){ joinSession(joinCodeInput.value); });
+      joinCodeInput.addEventListener("keydown", function(e){
+        if(e.key === "Enter"){ e.preventDefault(); joinSession(joinCodeInput.value); }
+      });
+      document.getElementById("disconnectBtn").addEventListener("click", disconnectSession);
+      document.getElementById("copyCodeBtn").addEventListener("click", function(){
+        copyText(roomCode, "Code " + roomCode + " copied. Send it to your cohost.");
+      });
+      document.getElementById("copyInviteBtn").addEventListener("click", function(){
+        copyText("Join my teleprompter session: open the teleprompter page in desktop Chrome, tap Live sync, and enter code " + roomCode + ". The script will load on your screen and both screens will move together.",
+          "Invite text copied. Paste it to your cohost with the link to this page.");
+      });
+      window.addEventListener("beforeunload", function(){
+        if(peer) try{ peer.destroy(); }catch(e){}
+      });
+
+      /* ---------------- keyboard ---------------- */
+      document.addEventListener("keydown", function(e){
+        var tag = (e.target && e.target.tagName) || "";
+        if(tag === "TEXTAREA" || tag === "INPUT") return;
+        if(e.key === " "){ e.preventDefault(); micBtn.click(); }
+        else if(e.key === "ArrowRight" || e.key === "ArrowDown"){ e.preventDefault(); moveLine(1); }
+        else if(e.key === "ArrowLeft" || e.key === "ArrowUp"){ e.preventDefault(); moveLine(-1); }
+        else if(e.key === "Home"){ e.preventDefault(); setCurrent(-1); stage.scrollTo({top:0,behavior:"smooth"}); }
+      });
+
+      window.addEventListener("resize", function(){ scrollToCurrent(false); });
+
+      /* ---------------- init ---------------- */
+      parseScript(currentScript);
+      applyFont();
+      if(!SR) setHostUI("err", "voice recognition needs Chrome");
+      // A join link may carry ?room=CODE; open the panel and join right away.
+      try{
+        var roomParam = sanitizeCode(new URLSearchParams(window.location.search).get("room"));
+        if(roomParam.length >= 4){
+          joinCodeInput.value = roomParam;
+          sessionEl.classList.add("open");
+          toast("Joining live-sync session " + roomParam + "…", 4500);
+          setTimeout(function(){ joinSession(roomParam); }, 400);
+        }
+      }catch(e){ /* no room parameter; solo start */ }
+    })();
+    </script>
+  </body>
+</html>
